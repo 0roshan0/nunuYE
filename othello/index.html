@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Othello Online</title>
+<style>
+  body { font-family:sans-serif; display:flex; flex-direction:column; align-items:center; margin-top:20px; }
+  h2 { margin-bottom:10px; }
+  table { border-collapse: collapse; }
+  td { width:50px; height:50px; border:1px solid #333; text-align:center; vertical-align:middle; font-size:0; cursor:pointer; position:relative; }
+  .piece { width:40px; height:40px; border-radius:50%; position:absolute; top:5px; left:5px; transition: transform 0.3s ease, background-color 0.3s ease; }
+  .B { background-color:black; }
+  .W { background-color:white; }
+</style>
+</head>
+<body>
+<h2>Othello Online</h2>
+<table id="board"></table>
+<p id="turnDisplay"></p>
+<p id="scoreDisplay"></p>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+  // --- Firebase Config ---
+  const firebaseConfig = {
+    apiKey: "AIzaSyBVDUGjcMH_xCjmnyCB6_gEBOQDNsiffsk",
+    authDomain: "nunu-aye-othello.firebaseapp.com",
+    databaseURL: "https://nunu-aye-othello-default-rtdb.firebaseio.com",
+    projectId: "nunu-aye-othello",
+    storageBucket: "nunu-aye-othello.firebasestorage.app",
+    messagingSenderId: "365969565363",
+    appId: "1:365969565363:web:4a5dcbc470e6ab7f14f2c6"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  const size = 8;
+  const directions = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+  let board = Array(size).fill(null).map(()=>Array(size).fill(null));
+  let turn = 'B'; // B = black, W = white
+
+  const table = document.getElementById('board');
+  const turnDisplay = document.getElementById('turnDisplay');
+  const scoreDisplay = document.getElementById('scoreDisplay');
+
+  function initBoard(){
+    board[3][3]='W'; board[4][4]='W'; board[3][4]='B'; board[4][3]='B';
+    updateDatabase();
+  }
+
+  function drawBoard(){
+    table.innerHTML='';
+    for(let i=0;i<size;i++){
+      const row = document.createElement('tr');
+      for(let j=0;j<size;j++){
+        const cell = document.createElement('td');
+        cell.dataset.row=i;
+        cell.dataset.col=j;
+        cell.addEventListener('click',()=>makeMove(i,j));
+        if(board[i][j]){
+          const piece = document.createElement('div');
+          piece.className='piece '+board[i][j];
+          piece.style.transform='rotateY(0deg)';
+          cell.appendChild(piece);
+        }
+        row.appendChild(cell);
+      }
+      table.appendChild(row);
+    }
+    updateScore();
+    turnDisplay.textContent = (turn==='B'?'Black':'White')+"'s turn";
+  }
+
+  function isValidMove(r,c,player){
+    if(board[r][c]) return false;
+    const opponent = player==='B'?'W':'B';
+    for(const [dr,dc] of directions){
+      let i=r+dr,j=c+dc; let hasOpponent=false;
+      while(i>=0 && i<size && j>=0 && j<size){
+        if(board[i][j]===opponent) hasOpponent=true;
+        else if(board[i][j]===player && hasOpponent) return true;
+        else break;
+        i+=dr;j+=dc;
+      }
+    }
+    return false;
+  }
+
+  function flipPieces(r,c,player){
+    const opponent = player==='B'?'W':'B';
+    for(const [dr,dc] of directions){
+      let i=r+dr,j=c+dc; let toFlip=[];
+      while(i>=0 && i<size && j>=0 && j<size){
+        if(board[i][j]===opponent) toFlip.push([i,j]);
+        else if(board[i][j]===player && toFlip.length>0){
+          toFlip.forEach(([x,y])=>{
+            board[x][y]=player;
+            // Animation
+            const cell = table.rows[x].cells[y];
+            const piece = cell.querySelector('.piece');
+            if(piece){
+              piece.style.transform='rotateY(180deg)';
+              piece.className='piece '+player;
+            }
+          });
+          break;
+        } else break;
+        i+=dr;j+=dc;
+      }
+    }
+  }
+
+  function makeMove(r,c){
+    if(!isValidMove(r,c,turn)) return;
+    board[r][c]=turn;
+    flipPieces(r,c,turn);
+    turn = turn==='B'?'W':'B';
+    drawBoard();
+    updateDatabase();
+  }
+
+  function updateDatabase(){
+    db.ref('game').set({board,turn});
+  }
+
+  function updateScore(){
+    let black=0, white=0;
+    for(let i=0;i<size;i++){
+      for(let j=0;j<size;j++){
+        if(board[i][j]==='B') black++;
+        if(board[i][j]==='W') white++;
+      }
+    }
+    scoreDisplay.textContent=`Black: ${black} | White: ${white}`;
+  }
+
+  db.ref('game').on('value',snapshot=>{
+    const data=snapshot.val();
+    if(data){
+      board=data.board;
+      turn=data.turn;
+    } else {
+      initBoard();
+    }
+    drawBoard();
+  });
+
+  drawBoard();
+</script>
+</body>
+</html>
